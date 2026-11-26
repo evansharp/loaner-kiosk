@@ -44,8 +44,22 @@
         </div>
     </div>
 
-    <!-- Alert Message Banner -->
-    <?php if ($state->message): ?>
+    <!-- Alert Message Banner (a check-in shows the full-screen charging reminder instead) -->
+    <?php if ($state->chargeReminderAsset !== null): ?>
+        <div id="chargeReminder" class="charge-reminder" role="alert" aria-live="assertive">
+            <div class="charge-reminder-card">
+                <div class="charge-reminder-check"><i class="bi bi-check-circle-fill"></i> Checked in &mdash; thanks!</div>
+                <div class="charge-reminder-icon"><i class="bi bi-plug-fill"></i></div>
+                <h2 class="charge-reminder-title">Please plug it in to charge</h2>
+                <p class="charge-reminder-body">
+                    Chromebook <strong>#<?= htmlspecialchars($state->chargeReminderAsset) ?></strong> is back.
+                    Connect it to its charger in the cabinet so the next person who borrows it
+                    gets a full battery. They'll thank you for it!
+                </p>
+                <div class="charge-reminder-hint">Tap anywhere to close</div>
+            </div>
+        </div>
+    <?php elseif ($state->message): ?>
         <div id="statusAlert" class="alert alert-<?= $state->messageType ?> alert-dismissible fade show kiosk-card fs-5 py-3" role="alert">
             <?= $state->message ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>

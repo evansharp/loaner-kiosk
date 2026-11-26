@@ -14,10 +14,21 @@ class KioskState
     public $prefillUser = '';
     public $focusTarget = 'asset_number'; // Input ID to focus on load
     public $autoReset = false;            // Trigger auto-reset timer in JS
+    public $chargeReminderAsset = null;   // Set after a check-in: shows the full-screen "plug it in" reminder instead of the alert banner
 
     public function success(string $message): void
     {
         $this->setFeedback($message, 'success', 'success', 'flash-success');
+    }
+
+    /**
+     * A successful check-in: success chime/flash plus the full-screen charging reminder.
+     */
+    public function checkedIn(string $assetNumber): void
+    {
+        $this->setFeedback("<strong>CHECK-IN SUCCESS!</strong> Chromebook <strong>#" . htmlspecialchars($assetNumber) . "</strong> returned.", 'success', 'success', 'flash-success');
+        $this->chargeReminderAsset = $assetNumber;
+        $this->autoReset = true;
     }
 
     public function warning(string $message): void

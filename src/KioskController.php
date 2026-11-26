@@ -40,7 +40,7 @@ class KioskController
         if ($checkoutId && $checkoutId > 0) {
             // --- DIRECT CHECK-IN BY RECORD ID (Quick Action) ---
             if ($this->checkouts->checkIn($checkoutId)) {
-                $state->success("<strong>CHECK-IN SUCCESS!</strong> Chromebook <strong>#" . htmlspecialchars($rawAsset) . "</strong> returned.");
+                $state->checkedIn($rawAsset);
             } else {
                 $state->warning("<strong>NOTICE:</strong> This Chromebook was already checked in or record not found.");
             }
@@ -56,8 +56,7 @@ class KioskController
             // --- SMART CHECK-IN ---
             $this->checkouts->checkIn((int)$activeRecord['id']);
 
-            $state->success("<strong>CHECK-IN SUCCESS!</strong> Chromebook <strong>#" . htmlspecialchars($assetNumber) . "</strong> (previously with " . htmlspecialchars($activeRecord['user_name']) . ") returned.");
-            $state->autoReset = true;
+            $state->checkedIn($assetNumber);
         } else {
             $this->handleCheckOut($state, $assetNumber, $userName, $post);
         }

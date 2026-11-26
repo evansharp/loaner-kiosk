@@ -20,3 +20,48 @@ body { background-color: #f4f6f9; }
 .flash-success { animation: flashSuccess 1.2s ease-out; }
 .flash-warning { animation: flashWarning 1.2s ease-out; }
 .flash-danger { animation: flashDanger 1.2s ease-out; }
+
+/* Full-screen "plug it in" reminder shown after a check-in */
+.charge-reminder {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    background-color: rgba(15, 81, 50, 0.92);
+    cursor: pointer;
+    animation: chargeReminderIn 0.25s ease-out;
+    transition: opacity 0.4s ease;
+}
+.charge-reminder.is-hiding { opacity: 0; }
+.charge-reminder-card {
+    max-width: 900px;
+    width: 100%;
+    padding: 3rem 2.5rem;
+    border-radius: 24px;
+    background-color: #ffffff;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+.charge-reminder-check { font-size: 1.75rem; font-weight: 700; color: #198754; }
+.charge-reminder-icon {
+    margin: 1rem 0 0.5rem;
+    font-size: 7rem;
+    line-height: 1;
+    color: #fd7e14;
+    animation: chargeReminderPulse 1.2s ease-in-out infinite;
+}
+.charge-reminder-title { font-size: 3.5rem; font-weight: 800; color: #212529; margin-bottom: 1rem; }
+.charge-reminder-body { font-size: 1.6rem; color: #495057; margin-bottom: 1.5rem; }
+.charge-reminder-hint { font-size: 1rem; color: #adb5bd; }
+
+@keyframes chargeReminderIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+}
+@keyframes chargeReminderPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+}
