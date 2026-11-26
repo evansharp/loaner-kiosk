@@ -60,6 +60,19 @@ document.addEventListener("DOMContentLoaded", () => {
         playChime(config.sound);
     }
 
+    // --- Post-check-in "plug it in" reminder: shown for a few seconds, or until tapped / the next scan starts ---
+    const chargeReminder = document.getElementById('chargeReminder');
+    if (chargeReminder) {
+        const hideReminder = () => {
+            if (chargeReminder.classList.contains('is-hiding')) return;
+            chargeReminder.classList.add('is-hiding');
+            setTimeout(() => chargeReminder.remove(), 400);
+        };
+        setTimeout(hideReminder, 6000);
+        chargeReminder.addEventListener('click', hideReminder);
+        document.addEventListener('keydown', hideReminder, { once: true });
+    }
+
     if (config.autoReset === 'true') {
         setTimeout(() => {
             const alertEl = document.getElementById('statusAlert');
