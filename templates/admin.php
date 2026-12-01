@@ -6,6 +6,8 @@
  * @var array       $allRecords
  * @var array       $deviceStats  asset_number => total_seconds
  * @var array[]     $topUsers     ['name', 'email', 'seconds'] from UsageStats::topUsers()
+ * @var array[]     $devices           ['asset_number', 'google_device_id'] from DeviceRepository::known()
+ * @var int         $linkedDeviceCount How many of $devices have a Google device ID
  * @var PhotoStore  $photos
  * @var string      $csrfToken    Included in every form; checked by public/admin.php
  * @var NotificationSettings $notificationSettings
@@ -140,7 +142,68 @@ foreach ($deviceStats as $asset => $seconds) {
         </div>
     </div>
 
-    <!-- Row 3: Comprehensive Activity Table with Advanced Filtering -->
+    <!-- Row 3: Devices & their Google Workspace links -->
+    <div class="row g-4 mb-4" id="devices">
+        <div class="col-12">
+            <div class="card admin-card">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="card-title fw-bold mb-0"><i class="bi bi-laptop me-2 text-primary"></i>Devices</h5>
+                        <span class="small text-muted"><?= $linkedDeviceCount ?> of <?= count($devices) ?> linked to Google Workspace</span>
+                    </div>
+
+                    <?php if ($alert && $alert->section === 'devices'): ?>
+                        <div class="alert alert-<?= $alert->type ?> alert-dismissible fade show mb-4" role="alert">
+                            <?= htmlspecialchars($alert->message) ?>
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Asset #</th>
+                                    <th>Google Device ID</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($devices)): ?>
+                                    <tr><td colspan="3" class="text-center text-muted py-3">No devices yet. They appear here after their first checkout.</td></tr>
+                                <?php else: ?>
+                                    <?php foreach ($devices as $device): ?>
+                                        <tr>
+                                            <td><span class="badge bg-light text-dark border font-monospace">#<?= htmlspecialchars($device['asset_number']) ?></span></td>
+                                            <td>
+                                                <?php if ($device['google_device_id'] !== null): ?>
+                                                    <span class="font-monospace small text-break"><?= htmlspecialchars($device['google_device_id']) ?></span>
+                                                <?php else: ?>
+                                                    <span class="text-muted small">Not linked</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                                        data-bs-toggle="modal"
+                                                        data-bs-target="#deviceModal"
+                                                        data-asset="<?= htmlspecialchars($device['asset_number']) ?>"
+                                                        data-google-device-id="<?= htmlspecialchars($device['google_device_id'] ?? '') ?>"
+                                                        aria-label="Edit the Google device ID for #<?= htmlspecialchars($device['asset_number']) ?>">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 4: Comprehensive Activity Table with Advanced Filtering -->
     <div class="row g-4">
         <div class="col-12">
             <div class="card admin-card">
@@ -264,7 +327,7 @@ foreach ($deviceStats as $asset => $seconds) {
         </div>
     </div>
 
-    <!-- Row 4: Usage Report Email -->
+    <!-- Row 5: Usage Report Email -->
     <div class="row g-4 mt-0" id="usageReport">
         <div class="col-12">
             <div class="card admin-card">
@@ -331,7 +394,7 @@ foreach ($deviceStats as $asset => $seconds) {
         </div>
     </div>
 
-    <!-- Row 5: Overdue Email Notification Settings -->
+    <!-- Row 6: Overdue Email Notification Settings -->
     <div class="row g-4 mt-0" id="notificationSettings">
         <div class="col-12">
             <div class="card admin-card">
@@ -471,7 +534,7 @@ foreach ($deviceStats as $asset => $seconds) {
         </div>
     </div>
 
-    <!-- Row 6: Google Directory Settings -->
+    <!-- Row 7: Google Directory Settings -->
     <div class="row g-4 mt-0" id="directorySettings">
         <div class="col-12">
             <div class="card admin-card">
@@ -633,6 +696,34 @@ foreach ($deviceStats as $asset => $seconds) {
             <div class="modal-footer">
                 <button type="button" class="btn bg-secondary text-white" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Device Modal -->
+<div class="modal fade" id="deviceModal" tabindex="-1" aria-labelledby="deviceModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" action="admin.php#devices" class="modal-content">
+            <?= $csrfField ?>
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="deviceModalLabel">Edit Device</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="action" value="save_device">
+                <input type="hidden" name="asset_number" id="deviceAssetNumber">
+
+                <label for="deviceGoogleId" class="form-label fw-semibold">Google Device ID</label>
+                <input type="text" class="form-control font-monospace" id="deviceGoogleId" name="google_device_id" autocomplete="off" spellcheck="false">
+                <div class="form-text">
+                    In the Google Admin console, open the Chromebook under <strong>Devices → Chrome → Devices</strong>, then paste the page's address here. You can also paste the Admin SDK <code>deviceId</code>. This is not the serial number.
+                    Leave blank to remove the link.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn bg-secondary text-white" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Device</button>
             </div>
         </form>
     </div>

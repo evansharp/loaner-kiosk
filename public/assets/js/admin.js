@@ -214,6 +214,21 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // --- Modal Populate for Editing a Device ---
+    const deviceModal = document.getElementById('deviceModal');
+    if (deviceModal) {
+        const deviceGoogleId = document.getElementById('deviceGoogleId');
+        deviceModal.addEventListener('show.bs.modal', event => {
+            const button = event.relatedTarget;
+            const asset = button.getAttribute('data-asset');
+            document.getElementById('deviceModalLabel').textContent = `Edit Device #${asset}`;
+            document.getElementById('deviceAssetNumber').value = asset;
+            deviceGoogleId.value = button.getAttribute('data-google-device-id');
+        });
+        // Ready to paste over whatever is there
+        deviceModal.addEventListener('shown.bs.modal', () => deviceGoogleId.select());
+    }
+
     // --- Overdue Email Preview ---
     const emailPreviewModal = document.getElementById('emailPreviewModal');
     if (emailPreviewModal) {

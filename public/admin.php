@@ -33,12 +33,13 @@ if (!$auth->check()) {
 }
 
 $repository = new CheckoutRepository($pdo);
+$deviceRepository = new DeviceRepository($pdo);
 $peopleRepository = new PeopleRepository($pdo);
 $photos = new PhotoStore(PHOTO_DIR, 'photo.php?f=');
 $notifier = new OverdueNotifier($repository, $settingsRepository);
 $directorySync = new DirectorySync($peopleRepository, $settingsRepository, SERVICE_ACCOUNT_KEY_FILE);
 $usageReport = new UsageReport($repository, $settingsRepository);
-$controller = new AdminController($repository, $peopleRepository, $settingsRepository, $notifier, $directorySync, $usageReport, SERVICE_ACCOUNT_KEY_FILE);
+$controller = new AdminController($repository, $deviceRepository, $peopleRepository, $settingsRepository, $notifier, $directorySync, $usageReport, SERVICE_ACCOUNT_KEY_FILE);
 
 // Email previews (shown in the preview window). The usage report uses real data for the
 // chosen range; overdue emails use today's overdue devices if there are any, otherwise sample data
@@ -88,6 +89,10 @@ $allRecords = $repository->allByCheckoutTime();
 $stats = new UsageStats($allRecords, time());
 $deviceStats = $stats->deviceSeconds;
 $topUsers = $stats->topUsers(5);
+
+// Known devices and their Google Workspace links
+$devices = $deviceRepository->known();
+$linkedDeviceCount = count(array_filter(array_column($devices, 'google_device_id')));
 
 // Usage report form (a report that wasn't sent keeps what was entered)
 $reportRange = $controller->reportDraft['range'] ?? 'school_year';

@@ -1,8 +1,8 @@
 <?php
 
 /**
- * Handles admin actions: record management (Delete / Edit), usage report emails,
- * notification settings, and Google directory settings.
+ * Handles admin actions: record management (Delete / Edit), linking devices to Google,
+ * usage report emails, notification settings, and Google directory settings.
  */
 class AdminController
 {
@@ -11,6 +11,9 @@ class AdminController
 
     /** @var CheckoutRepository */
     private $checkouts;
+
+    /** @var DeviceRepository */
+    private $devices;
 
     /** @var PeopleRepository */
     private $people;
@@ -39,9 +42,10 @@ class AdminController
     /** @var array|null ['range', 'recipients'] submitted with a report that wasn't sent, to redisplay */
     public $reportDraft = null;
 
-    public function __construct(CheckoutRepository $checkouts, PeopleRepository $people, SettingsRepository $settings, OverdueNotifier $notifier, DirectorySync $directorySync, UsageReport $report, string $keyFile)
+    public function __construct(CheckoutRepository $checkouts, DeviceRepository $devices, PeopleRepository $people, SettingsRepository $settings, OverdueNotifier $notifier, DirectorySync $directorySync, UsageReport $report, string $keyFile)
     {
         $this->checkouts = $checkouts;
+        $this->devices = $devices;
         $this->people = $people;
         $this->settings = $settings;
         $this->notifier = $notifier;
@@ -88,6 +92,8 @@ class AdminController
                 return new Alert($message, "success");
             }
             return new Alert("Error: Asset number, user name, and check-out time are required.", "danger");
+        } elseif ($action === 'save_device') {
+            return $this->saveDevice($post);
         } elseif ($action === 'send_report') {
             return $this->sendReport($post);
         } elseif ($action === 'save_settings' || $action === 'test_email') {
@@ -175,6 +181,37 @@ class AdminController
         $result = $this->directorySync->run(time(), true);
         $ok = ($this->directorySync->lastResult()['ok'] ?? false);
         return new Alert("$saved $result", $ok ? 'success' : 'danger', 'directory');
+    }
+
+    /**
+     * Links a known device to its Chromebook in Google Workspace, or unlinks it if the ID is blank.
+     */
+    private function saveDevice(array $post): Alert
+    {
+        $device = $this->devices->findKnown((string)($post['asset_number'] ?? ''));
+        if (!$device) {
+            return new Alert('Device not saved. It is no longer in the list of known devices.', 'danger', 'devices');
+        }
+        $asset = $device['asset_number'];
+
+        $input = trim((string)($post['google_device_id'] ?? ''));
+        if ($input === '') {
+            $this->devices->setGoogleDeviceId($asset, null);
+            return new Alert("Device #$asset is not linked to a Chromebook in Google Workspace.", 'success', 'devices');
+        }
+
+        $googleDeviceId = GoogleDeviceId::parse($input);
+        if ($googleDeviceId === null) {
+            return new Alert("Device #$asset not saved. Enter a Google device ID, or the address of the device's page in the Google Admin console.", 'danger', 'devices');
+        }
+
+        $existing = $this->devices->findByGoogleDeviceId($googleDeviceId);
+        if ($existing && $existing['asset_number'] !== $asset) {
+            return new Alert("Device #$asset not saved. That Google device ID is already linked to device #{$existing['asset_number']}.", 'danger', 'devices');
+        }
+
+        $this->devices->setGoogleDeviceId($asset, $googleDeviceId);
+        return new Alert("Device #$asset linked to Google device ID $googleDeviceId.", 'success', 'devices');
     }
 
     private function sendReport(array $post): Alert

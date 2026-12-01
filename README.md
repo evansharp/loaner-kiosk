@@ -12,6 +12,7 @@ A SPA to do self-serve signout of CMA loaner Chromebooks.
 - **Usage Report Emails:** Send a report of checkout totals, the top 5 devices and users, and every user's total time checked out to any address, for all time, this school year, or since the last report. Sent from the admin page.
 - **Overdue Email Notifications:** At a configurable time each day, borrowers linked to the Google directory are emailed about their own overdue devices, and administrators get an HTML summary of everything still checked out. Sent through Google's SMTP relay; configured on the admin page.
 - **Google Directory Names:** The name field suggests people from chosen Google Workspace org units, and checkouts are linked to the person's Google account. Configured on the admin page.
+- **Google Device Links:** Optionally link each loaner device (by asset tag) to its managed Chromebook in Google Workspace, from the Devices card on the admin page. Groundwork for future MDM tasks.
 
 ---
 
@@ -125,9 +126,20 @@ Syncing runs every 6 hours from `scripts/kiosk_worker.sh` (failures retry after 
 
 ---
 
+## Google Device Links
+The **Devices** card on `admin.php` (after Device Time Summary) lists every known device with its Google Device ID or "Not linked", and how many are linked. A device is any asset tag in the checkout records or already linked; tags that differ only by leading zeros show as one device. A new device appears after its first checkout.
+
+Click the pencil button to link a device. Paste either the address of the Chromebook's page in the Google Admin console (Devices → Chrome → Devices, then open the device) or the raw Admin SDK `deviceId` (not the serial number). Leave it blank to remove the link. IDs are only checked for allowed characters, not verified with Google.
+
+- A Google device ID can be linked to only one asset tag.
+- The link belongs to the device, not to checkout records, so deleting records keeps it.
+- Nothing calls the Chrome device API yet, so no extra service account setup is needed.
+
+---
+
 ## Security & Verification Storage
 - Only `public/` is served. Everything private lives in the gitignored `private/` folder, readable only by the kiosk's user account:
-  - `private/chromebooks.sqlite`: checkouts, settings, synced directory people, and the admin password hash.
+  - `private/chromebooks.sqlite`: checkouts, settings, synced directory people, device links, and the admin password hash.
   - `private/checkout_verification/YYYY/MM/DD/{photo_uuid}.jpg`: verification photos, shown only to logged-in admins (via `photo.php`).
   - `private/google-service-account.json`: the directory service account key (uploaded on the admin page).
 - Data from older versions in the repo root (`chromebooks.sqlite`, `checkout_verification/`) is moved into `private/` automatically.
