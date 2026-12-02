@@ -19,7 +19,9 @@ if ($requestPath === '/' || $requestPath === '/index.php') {
 
 $repository = new CheckoutRepository($pdo);
 $directory = DirectorySettings::load($settingsRepository);
-$controller = new KioskController($repository, new PhotoStore(PHOTO_DIR), new PeopleRepository($pdo), $directory);
+$deviceLocks = new DeviceLockSync(new DeviceRepository($pdo), new DeviceLockRepository($pdo), $settingsRepository, SERVICE_ACCOUNT_KEY_FILE, PRIVATE_DIR);
+$deviceWipes = new DeviceWipeSync(new DeviceRepository($pdo), new DeviceWipeRepository($pdo), $settingsRepository, SERVICE_ACCOUNT_KEY_FILE, PRIVATE_DIR);
+$controller = new KioskController($repository, new PhotoStore(PHOTO_DIR), new PeopleRepository($pdo), $directory, $deviceLocks, $deviceWipes);
 
 // 2. Handle POST Actions (Smart Scan Logic + Asset URL Parsing)
 $state = $_SERVER['REQUEST_METHOD'] === 'POST'

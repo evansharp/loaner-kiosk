@@ -2,7 +2,7 @@
 
 /**
  * Handles admin actions: record management (Delete / Edit), linking devices to Google,
- * usage report emails, notification settings, and Google directory settings.
+ * usage report emails, and notification, Google directory and Chromebook lockout settings.
  */
 class AdminController
 {
@@ -27,6 +27,12 @@ class AdminController
     /** @var DirectorySync */
     private $directorySync;
 
+    /** @var DeviceLockSync */
+    private $locks;
+
+    /** @var DeviceWipeSync */
+    private $wipes;
+
     /** @var UsageReport */
     private $report;
 
@@ -42,7 +48,7 @@ class AdminController
     /** @var array|null ['range', 'recipients'] submitted with a report that wasn't sent, to redisplay */
     public $reportDraft = null;
 
-    public function __construct(CheckoutRepository $checkouts, DeviceRepository $devices, PeopleRepository $people, SettingsRepository $settings, OverdueNotifier $notifier, DirectorySync $directorySync, UsageReport $report, string $keyFile)
+    public function __construct(CheckoutRepository $checkouts, DeviceRepository $devices, PeopleRepository $people, SettingsRepository $settings, OverdueNotifier $notifier, DirectorySync $directorySync, DeviceLockSync $locks, DeviceWipeSync $wipes, UsageReport $report, string $keyFile)
     {
         $this->checkouts = $checkouts;
         $this->devices = $devices;
@@ -50,6 +56,8 @@ class AdminController
         $this->settings = $settings;
         $this->notifier = $notifier;
         $this->directorySync = $directorySync;
+        $this->locks = $locks;
+        $this->wipes = $wipes;
         $this->report = $report;
         $this->keyFile = $keyFile;
     }
@@ -67,6 +75,7 @@ class AdminController
         if ($action === 'delete') {
             if ($id > 0) {
                 $this->checkouts->delete($id);
+                $this->locks->request();
                 return new Alert("Record #$id successfully deleted.", "success");
             }
         } elseif ($action === 'edit') {
@@ -80,6 +89,7 @@ class AdminController
                 $original = $this->checkouts->find($id);
                 list($userId, $userEmail) = $this->resolveEditedLink($original, trim((string)($post['user_id'] ?? '')));
                 $this->checkouts->update($id, $assetNumber, $userName, $checkoutTime, $checkinTime, $userId, $userEmail);
+                $this->locks->request();
 
                 $message = "Record #$id successfully updated.";
                 if (!empty($post['link_matching']) && $userId !== null && $original && $original['user_id'] !== $userId) {
@@ -100,11 +110,13 @@ class AdminController
             return $this->saveSettings($post, $action === 'test_email');
         } elseif ($action === 'save_directory' || $action === 'sync_directory') {
             return $this->saveDirectory($post, $files['directory_key'] ?? null, $action === 'sync_directory');
+        } elseif ($action === 'save_lockout' || $action === 'sync_lockout') {
+            return $this->saveLockout($post, $action === 'sync_lockout');
         } elseif ($action === 'remove_directory_key') {
             if (is_file($this->keyFile)) {
                 unlink($this->keyFile);
             }
-            return new Alert('Service account key removed. People already synced are kept.', 'success', 'directory');
+            return new Alert('Service account key removed. People already synced are kept. Chromebooks can\'t be locked, unlocked or reset until another key is uploaded.', 'success', 'directory');
         }
 
         return null;
@@ -197,6 +209,7 @@ class AdminController
         $input = trim((string)($post['google_device_id'] ?? ''));
         if ($input === '') {
             $this->devices->setGoogleDeviceId($asset, null);
+            $this->locks->request();
             return new Alert("Device #$asset is not linked to a Chromebook in Google Workspace.", 'success', 'devices');
         }
 
@@ -211,7 +224,35 @@ class AdminController
         }
 
         $this->devices->setGoogleDeviceId($asset, $googleDeviceId);
+        $this->locks->request();
         return new Alert("Device #$asset linked to Google device ID $googleDeviceId.", 'success', 'devices');
+    }
+
+    private function saveLockout(array $post, bool $applyNow): Alert
+    {
+        $config = LockoutSettings::load($this->settings);
+        $config->applyPost($post);
+
+        $errors = $config->validate(is_file($this->keyFile), DirectorySettings::load($this->settings)->customerId);
+        if ($errors) {
+            return new Alert('Settings not saved. ' . implode(' ', $errors), 'danger', 'lockout');
+        }
+        $config->save($this->settings);
+        if (!$config->wipeEnabled) {
+            $this->wipes->cancelAll();
+        }
+
+        $saved = 'Chromebook lockout is ' . ($config->enabled ? 'on' : 'off') . ', and reset after check-in is ' . ($config->wipeEnabled ? 'on.' : 'off.');
+        if (!$applyNow) {
+            $this->locks->request();
+            return new Alert("$saved Any changes to Chromebook locks will be made shortly.", 'success', 'lockout');
+        }
+
+        $result = $this->locks->run(time());
+        if ($result === null) {
+            return new Alert("$saved No Chromebook locks needed changing.", 'success', 'lockout');
+        }
+        return new Alert("$saved $result", $this->locks->lastResult()['ok'] ? 'success' : 'danger', 'lockout');
     }
 
     private function sendReport(array $post): Alert

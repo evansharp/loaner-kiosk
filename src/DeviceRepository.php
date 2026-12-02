@@ -18,22 +18,30 @@ class DeviceRepository
      * Every known device: those that have ever been checked out, plus any that are linked.
      * Tags that differ only by leading zeros (from older records) are the same device.
      *
-     * @return array[] ['asset_number', 'google_device_id' (null if not linked)], by asset number
+     * @return array[] ['asset_number', 'google_device_id' (null if not linked), 'checked_out' => bool], by asset number
      */
     public function known(): array
     {
         $rows = $this->pdo->query(
-            "SELECT asset_number, google_device_id FROM devices WHERE google_device_id IS NOT NULL
+            "SELECT asset_number, google_device_id, 0 AS checked_out FROM devices WHERE google_device_id IS NOT NULL
              UNION ALL
-             SELECT DISTINCT asset_number, NULL FROM checkouts"
+             SELECT asset_number, NULL, MAX(checkin_time IS NULL) FROM checkouts GROUP BY asset_number"
         )->fetchAll();
 
-        // Linked devices come first, so their rows win over the ones from checkouts
         $devices = [];
         foreach ($rows as $row) {
             $asset = self::normalizeAsset($row['asset_number']);
-            if ($asset !== '' && !isset($devices[$asset])) {
-                $devices[$asset] = ['asset_number' => $asset, 'google_device_id' => $row['google_device_id']];
+            if ($asset === '') {
+                continue;
+            }
+            if (!isset($devices[$asset])) {
+                $devices[$asset] = ['asset_number' => $asset, 'google_device_id' => null, 'checked_out' => false];
+            }
+            if ($row['google_device_id'] !== null) {
+                $devices[$asset]['google_device_id'] = $row['google_device_id'];
+            }
+            if ($row['checked_out']) {
+                $devices[$asset]['checked_out'] = true;
             }
         }
 

@@ -18,12 +18,20 @@ class KioskController
     /** @var DirectorySettings */
     private $directory;
 
-    public function __construct(CheckoutRepository $checkouts, PhotoStore $photos, PeopleRepository $people, DirectorySettings $directory)
+    /** @var DeviceLockSync */
+    private $locks;
+
+    /** @var DeviceWipeSync */
+    private $wipes;
+
+    public function __construct(CheckoutRepository $checkouts, PhotoStore $photos, PeopleRepository $people, DirectorySettings $directory, DeviceLockSync $locks, DeviceWipeSync $wipes)
     {
         $this->checkouts = $checkouts;
         $this->photos = $photos;
         $this->people = $people;
         $this->directory = $directory;
+        $this->locks = $locks;
+        $this->wipes = $wipes;
     }
 
     public function handlePost(array $post): KioskState
@@ -40,6 +48,11 @@ class KioskController
         if ($checkoutId && $checkoutId > 0) {
             // --- DIRECT CHECK-IN BY RECORD ID (Quick Action) ---
             if ($this->checkouts->checkIn($checkoutId)) {
+                $this->locks->request();
+                $record = $this->checkouts->find($checkoutId);
+                if ($record) {
+                    $this->wipes->checkedIn($record['asset_number'], time());
+                }
                 $state->checkedIn($rawAsset);
             } else {
                 $state->warning("<strong>NOTICE:</strong> This Chromebook was already checked in or record not found.");
@@ -54,7 +67,10 @@ class KioskController
             $state->focusTarget = "asset_number";
         } elseif ($activeRecord = $this->checkouts->findActiveByAsset($assetNumber)) {
             // --- SMART CHECK-IN ---
-            $this->checkouts->checkIn((int)$activeRecord['id']);
+            if ($this->checkouts->checkIn((int)$activeRecord['id'])) {
+                $this->locks->request();
+                $this->wipes->checkedIn($assetNumber, time());
+            }
 
             $state->checkedIn($assetNumber);
         } else {
@@ -111,9 +127,18 @@ class KioskController
 
         // Name provided and valid -> Complete Check-Out
         $this->checkouts->checkOut($assetNumber, $userName, $photoUuid, $person['google_id'] ?? null, $person['email'] ?? null);
+        $this->locks->request();
+        $mayReset = $this->wipes->checkedOut($assetNumber);
 
-        $state->success("<strong>CHECK-OUT SUCCESS!</strong> Chromebook <strong>#" . htmlspecialchars($assetNumber) . "</strong> assigned to <strong>" . htmlspecialchars($userName) . "</strong>.");
-        $state->autoReset = true;
+        $message = "<strong>CHECK-OUT SUCCESS!</strong> Chromebook <strong>#" . htmlspecialchars($assetNumber) . "</strong> assigned to <strong>" . htmlspecialchars($userName) . "</strong>.";
+        if ($this->locks->controls($assetNumber)) {
+            $message .= " It's being unlocked: turn it on and keep it connected to Wi-Fi.";
+        }
+        if ($mayReset) {
+            $message .= "<br><strong>This Chromebook may still reset itself once it's online.</strong> Save your work to Google Drive, not on the Chromebook.";
+        }
+        $state->success($message);
+        $state->autoReset = !$mayReset; // Leave the warning up until the next scan
     }
 
     /**
