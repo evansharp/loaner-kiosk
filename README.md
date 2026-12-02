@@ -12,7 +12,7 @@ A SPA to do self-serve signout of CMA loaner Chromebooks.
 - **Usage Report Emails:** Send a report of checkout totals, the top 5 devices and users, and every user's total time checked out to any address, for all time, this school year, or since the last report. Sent from the admin page.
 - **Overdue Email Notifications:** At a configurable time each day, borrowers linked to the Google directory are emailed about their own overdue devices, and administrators get an HTML summary of everything still checked out. Sent through Google's SMTP relay; configured on the admin page.
 - **Google Directory Names:** The name field suggests people from chosen Google Workspace org units, and checkouts are linked to the person's Google account. Configured on the admin page.
-- **Google Device Links:** Optionally link each loaner device (by asset tag) to its managed Chromebook in Google Workspace, from the Devices card on the admin page. Needed for Chromebook Lockout and Reset After Check-In.
+- **Google Device Links:** Optionally link each loaner device (by asset tag) to its managed Chromebook in Google Workspace, from the Devices card on the admin page, by pasting its ID or looking it up by Asset ID. Needed for Chromebook Lockout and Reset After Check-In.
 - **Chromebook Lockout:** Optionally disable linked Chromebooks in Google Workspace unless they're checked out, so a loaner only works while it's signed out. Off by default; configured on the admin page.
 - **Reset After Check-In:** Optionally delete all user profiles and their data on a linked Chromebook 5 minutes after it's checked in at the kiosk, so the next borrower gets a clean device. Off by default; configured on the admin page.
 
@@ -131,11 +131,14 @@ Syncing runs every 6 hours from `scripts/kiosk_worker.sh` (failures retry after 
 ## Google Device Links
 The **Devices** card on `admin.php` (after Device Time Summary) lists every known device with its Google Device ID or "Not linked", and how many are linked. A device is any asset tag in the checkout records or already linked; tags that differ only by leading zeros show as one device. A new device appears after its first checkout.
 
-Click the pencil button to link a device. Paste either the address of the Chromebook's page in the Google Admin console (Devices → Chrome → Devices, then open the device) or the raw Admin SDK `deviceId` (not the serial number). Leave it blank to remove the link. IDs are only checked for allowed characters, not verified with Google.
+Click the pencil button to link a device. The easiest way is **Find by Asset ID** (shown once a service account key is uploaded): it searches Google for the Chromebook whose **Asset ID** (the custom field in the Admin console device details) matches the device's asset tag, and fills in its Google device ID. It doesn't save: the dialog shows the serial number, model, status, org unit, user and last sync so you can check it, then click **Save Device**.
+
+Or paste either the address of the Chromebook's page in the Google Admin console (Devices → Chrome → Devices, then open the device) or the raw Admin SDK `deviceId` (not the serial number). Leave it blank to remove the link. Pasted IDs are only checked for allowed characters, not verified with Google.
 
 - A Google device ID can be linked to only one asset tag.
 - The link belongs to the device, not to checkout records, so deleting records keeps it.
-- Linking itself needs no extra service account setup. Chromebook Lockout and Reset After Check-In do (see below). Reset After Check-In also needs devices to be linked.
+- Find by Asset ID only uses exact matches (Google's search also matches part of an Asset ID, so 10 would find 100). Matching works like kiosk scans: leading zeros are ignored, and an Asset ID that is an asset URL ending in the tag also matches (`0010` or `https://…/hardware/10` match tag 10). Only numeric tags can be looked up. If several Chromebooks have that Asset ID, or the match is already linked to another device, nothing is filled in and the dialog says why.
+- Pasting an ID or address needs no service account setup. Find by Asset ID needs the service account key and Customer ID from Google Directory, and the **Manage ChromeOS Devices** privilege (the same one lockout uses; without it Google returns a 403 with that hint). Chromebook Lockout and Reset After Check-In do (see below). Reset After Check-In also needs devices to be linked.
 
 ---
 
@@ -187,6 +190,6 @@ This permanently deletes all user profiles and their data on the Chromebook. It 
   - `private/checkout_verification/YYYY/MM/DD/{photo_uuid}.jpg`: verification photos, shown only to logged-in admins (via `photo.php`).
   - `private/google-service-account.json`: the Google service account key (uploaded on the admin page). The directory sync requests only a read-only scope. Lockout and reset request the Chromebook management scope, and with Manage ChromeOS Devices on the key's role (needed for both), anyone with the key could use that role's powers to disable or wipe Chromebooks.
 - Data from older versions in the repo root (`chromebooks.sqlite`, `checkout_verification/`) is moved into `private/` automatically.
-- No remote databases or external trackers are used. The only outside services are Google's SMTP relay (overdue emails), the Google Directory API (name lookup), and the Admin SDK (disabling and re-enabling Chromebooks, and wiping their user data), each only when enabled.
+- No remote databases or external trackers are used. The only outside services are Google's SMTP relay (overdue emails), the Google Directory API (name lookup), and the Admin SDK (looking up Chromebooks by Asset ID, disabling and re-enabling them, and wiping their user data), each only when enabled.
 - SMTP relay settings, including any SMTP password, are stored in the database. Prefer IP address authentication on the relay so no password needs to be stored.
 - The name autocomplete has to work without a login, so anyone at the kiosk can look up names and emails in the synced org units (at most 8 matches per search, after 2 or more characters).
