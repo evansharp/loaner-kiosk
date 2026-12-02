@@ -228,6 +228,58 @@ class AdminController
         return new Alert("Device #$asset linked to Google device ID $googleDeviceId.", 'success', 'devices');
     }
 
+    /**
+     * Looks up a known device's Chromebook in Google by its Asset ID, for the edit dialog.
+     * Nothing is saved: the dialog fills in the ID for the admin to check and save.
+     *
+     * @return array ['ok' => bool, 'message' => string, 'matches' => array[] from
+     *               ChromeDeviceClient::findByAssetId(), each with 'linkedTo' (another
+     *               device's asset number, or null)]
+     */
+    public function findGoogleDevice(array $post): array
+    {
+        $result = ['ok' => false, 'message' => '', 'matches' => []];
+
+        $device = $this->devices->findKnown((string)($post['asset_number'] ?? ''));
+        if (!$device) {
+            $result['message'] = 'This device is no longer in the list of known devices.';
+            return $result;
+        }
+        $asset = $device['asset_number'];
+        if (!preg_match('/^\d+$/', $asset)) {
+            $result['message'] = "Only numeric asset tags can be looked up; #$asset isn't one.";
+            return $result;
+        }
+
+        try {
+            $client = ChromeDeviceClient::connect($this->keyFile, DirectorySettings::load($this->settings)->customerId);
+            $matches = $client->findByAssetId($asset);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $result['message'] = 'Couldn\'t search Google: ' . rtrim($e->getMessage(), '.') . '.' . ChromeDeviceClient::hint($e->getCode());
+            return $result;
+        }
+
+        foreach ($matches as $i => $match) {
+            $linked = $this->devices->findByGoogleDeviceId($match['deviceId']);
+            $matches[$i]['linkedTo'] = ($linked && $linked['asset_number'] !== $asset) ? $linked['asset_number'] : null;
+        }
+        $result['matches'] = $matches;
+
+        if (count($matches) === 0) {
+            $result['message'] = "No Chromebook in Google has the Asset ID $asset.";
+        } elseif (count($matches) > 1) {
+            $result['message'] = count($matches) . " Chromebooks in Google have the Asset ID $asset, so none was filled in. Fix the duplicates in the Admin console, or paste the right one's ID.";
+        } elseif ($matches[0]['linkedTo'] !== null) {
+            $result['message'] = "Found it, but it's already linked to device #{$matches[0]['linkedTo']}. Fix that device's link (or the Asset ID in the Admin console) first.";
+        } else {
+            $result['ok'] = true;
+            $result['message'] = $matches[0]['deviceId'] === $device['google_device_id']
+                ? 'Found it. It\'s already linked to this device.'
+                : 'Found it. Check the details, then click Save Device.';
+        }
+        return $result;
+    }
+
     private function saveLockout(array $post, bool $applyNow): Alert
     {
         $config = LockoutSettings::load($this->settings);

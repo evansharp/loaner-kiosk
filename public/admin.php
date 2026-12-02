@@ -76,6 +76,15 @@ if (isset($_GET['preview_email'])) {
     exit;
 }
 
+// Google device lookup for the Edit Device dialog (JSON; saves nothing)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'find_google_device') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($auth->checkCsrf($_POST['csrf'] ?? null)
+        ? $controller->findGoogleDevice($_POST)
+        : ['ok' => false, 'message' => 'This page has expired. Reload it and try again.', 'matches' => []]);
+    exit;
+}
+
 // Handle Admin Actions (Delete / Edit / Settings)
 $alert = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

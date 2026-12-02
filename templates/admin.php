@@ -849,9 +849,23 @@ foreach ($deviceStats as $asset => $seconds) {
                 <input type="hidden" name="asset_number" id="deviceAssetNumber">
 
                 <label for="deviceGoogleId" class="form-label fw-semibold">Google Device ID</label>
-                <input type="text" class="form-control font-monospace" id="deviceGoogleId" name="google_device_id" autocomplete="off" spellcheck="false">
+                <div class="input-group">
+                    <input type="text" class="form-control font-monospace" id="deviceGoogleId" name="google_device_id" autocomplete="off" spellcheck="false">
+                    <?php if ($serviceAccountKey): ?>
+                        <button type="button" class="btn btn-outline-primary" id="deviceFindBtn" data-csrf="<?= htmlspecialchars($csrfToken) ?>">
+                            <i class="bi bi-search me-1"></i> Find by Asset ID
+                        </button>
+                    <?php endif; ?>
+                </div>
+                <div id="deviceFindResult" class="small mt-2" aria-live="polite"></div>
                 <div class="form-text">
-                    In the Google Admin console, open the Chromebook under <strong>Devices → Chrome → Devices</strong>, then paste the page's address here. You can also paste the Admin SDK <code>deviceId</code>. This is not the serial number.
+                    <?php if ($serviceAccountKey): ?>
+                        <strong>Find by Asset ID</strong> looks for the Chromebook whose <strong>Asset ID</strong> in the Google Admin console is this device's tag, and fills in its ID for you to save.
+                        Or open
+                    <?php else: ?>
+                        In the Google Admin console, open
+                    <?php endif; ?>
+                    the Chromebook under <strong>Devices → Chrome → Devices</strong> and paste the page's address here. You can also paste the Admin SDK <code>deviceId</code>. This is not the serial number.
                     Leave blank to remove the link.
                 </div>
                 <?php if ($lockoutEnabled): ?>

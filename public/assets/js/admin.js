@@ -218,7 +218,73 @@ document.addEventListener("DOMContentLoaded", () => {
     const deviceModal = document.getElementById('deviceModal');
     if (deviceModal) {
         const deviceGoogleId = document.getElementById('deviceGoogleId');
+        const deviceFindBtn = document.getElementById('deviceFindBtn'); // Only when a service account key is uploaded
+        const deviceFindResult = document.getElementById('deviceFindResult');
+
+        // Shows a lookup message, and each Chromebook found (built with textContent: it's from Google)
+        function showFindResult(ok, message, matches) {
+            deviceFindResult.replaceChildren();
+            const text = document.createElement('div');
+            text.className = ok ? 'text-success' : 'text-danger';
+            text.textContent = message;
+            deviceFindResult.append(text);
+
+            (matches || []).forEach(match => {
+                const details = [
+                    ['Asset ID', match.annotatedAssetId],
+                    ['Serial', match.serialNumber],
+                    ['Model', match.model],
+                    ['Status', match.status],
+                    ['Org unit', match.orgUnitPath],
+                    ['User', match.annotatedUser],
+                    ['Last sync', match.lastSync ? new Date(match.lastSync).toLocaleString() : ''],
+                    ['Linked to', match.linkedTo ? `#${match.linkedTo}` : ''],
+                ].filter(([, value]) => value);
+
+                const card = document.createElement('div');
+                card.className = 'border rounded p-2 mt-2 bg-light';
+                const id = document.createElement('div');
+                id.className = 'font-monospace text-break';
+                id.textContent = match.deviceId;
+                card.append(id);
+                details.forEach(([label, value]) => {
+                    const line = document.createElement('div');
+                    const strong = document.createElement('strong');
+                    strong.textContent = `${label}: `;
+                    line.append(strong, value);
+                    card.append(line);
+                });
+                deviceFindResult.append(card);
+            });
+        }
+
+        if (deviceFindBtn) {
+            deviceFindBtn.addEventListener('click', async () => {
+                const body = new FormData();
+                body.append('action', 'find_google_device');
+                body.append('csrf', deviceFindBtn.dataset.csrf);
+                body.append('asset_number', document.getElementById('deviceAssetNumber').value);
+
+                deviceFindBtn.disabled = true;
+                deviceFindResult.replaceChildren('Searching Google…');
+                try {
+                    const response = await fetch('admin.php', { method: 'POST', body, credentials: 'same-origin' });
+                    const result = await response.json();
+                    showFindResult(result.ok, result.message, result.matches);
+                    if (result.ok) {
+                        deviceGoogleId.value = result.matches[0].deviceId;
+                    }
+                } catch (e) {
+                    // Usually the login page instead of JSON, after the admin session timed out
+                    showFindResult(false, "Couldn't search Google. Reload the page (you may need to log in again) and try again.");
+                } finally {
+                    deviceFindBtn.disabled = false;
+                }
+            });
+        }
+
         deviceModal.addEventListener('show.bs.modal', event => {
+            deviceFindResult.replaceChildren();
             const button = event.relatedTarget;
             const asset = button.getAttribute('data-asset');
             document.getElementById('deviceModalLabel').textContent = `Edit Device #${asset}`;
