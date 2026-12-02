@@ -33,12 +33,16 @@ if (!$auth->check()) {
 }
 
 $repository = new CheckoutRepository($pdo);
+$deviceRepository = new DeviceRepository($pdo);
 $peopleRepository = new PeopleRepository($pdo);
 $photos = new PhotoStore(PHOTO_DIR, 'photo.php?f=');
 $notifier = new OverdueNotifier($repository, $settingsRepository);
 $directorySync = new DirectorySync($peopleRepository, $settingsRepository, SERVICE_ACCOUNT_KEY_FILE);
+$deviceLocks = new DeviceLockSync($deviceRepository, new DeviceLockRepository($pdo), $settingsRepository, SERVICE_ACCOUNT_KEY_FILE, PRIVATE_DIR);
+$wipeRepository = new DeviceWipeRepository($pdo);
+$deviceWipes = new DeviceWipeSync($deviceRepository, $wipeRepository, $settingsRepository, SERVICE_ACCOUNT_KEY_FILE, PRIVATE_DIR);
 $usageReport = new UsageReport($repository, $settingsRepository);
-$controller = new AdminController($repository, $peopleRepository, $settingsRepository, $notifier, $directorySync, $usageReport, SERVICE_ACCOUNT_KEY_FILE);
+$controller = new AdminController($repository, $deviceRepository, $peopleRepository, $settingsRepository, $notifier, $directorySync, $deviceLocks, $deviceWipes, $usageReport, SERVICE_ACCOUNT_KEY_FILE);
 
 // Email previews (shown in the preview window). The usage report uses real data for the
 // chosen range; overdue emails use today's overdue devices if there are any, otherwise sample data
@@ -88,6 +92,25 @@ $allRecords = $repository->allByCheckoutTime();
 $stats = new UsageStats($allRecords, time());
 $deviceStats = $stats->deviceSeconds;
 $topUsers = $stats->topUsers(5);
+
+// Known devices and their Google Workspace links
+$devices = $deviceRepository->known();
+$linkedDeviceCount = count(array_filter(array_column($devices, 'google_device_id')));
+
+// Chromebook lockout: how each Chromebook is, and how it should be
+$lockoutSettings = LockoutSettings::load($settingsRepository);
+$lockoutEnabled = $lockoutSettings->enabled;
+$wipeEnabled = $lockoutSettings->wipeEnabled;
+$latestWipes = $wipeRepository->latest();
+$lastWipeRun = $deviceWipes->lastResult();
+$lockStatuses = array_column($deviceLocks->statuses(), null, 'google_device_id');
+$strandedLocks = array_filter($lockStatuses, function (array $lock): bool {
+    return $lock['asset_number'] === null && $lock['state'] !== $lock['wanted'];
+});
+$lockableCount = count(array_filter($devices, function (array $device): bool {
+    return $device['google_device_id'] !== null && !$device['checked_out'];
+}));
+$lastLockSync = $deviceLocks->lastResult();
 
 // Usage report form (a report that wasn't sent keeps what was entered)
 $reportRange = $controller->reportDraft['range'] ?? 'school_year';

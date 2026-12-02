@@ -214,6 +214,40 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // --- Modal Populate for Editing a Device ---
+    const deviceModal = document.getElementById('deviceModal');
+    if (deviceModal) {
+        const deviceGoogleId = document.getElementById('deviceGoogleId');
+        deviceModal.addEventListener('show.bs.modal', event => {
+            const button = event.relatedTarget;
+            const asset = button.getAttribute('data-asset');
+            document.getElementById('deviceModalLabel').textContent = `Edit Device #${asset}`;
+            document.getElementById('deviceAssetNumber').value = asset;
+            deviceGoogleId.value = button.getAttribute('data-google-device-id');
+        });
+        // Ready to paste over whatever is there
+        deviceModal.addEventListener('shown.bs.modal', () => deviceGoogleId.select());
+    }
+
+    // --- Chromebook Lockout & Reset: confirm before turning either on ---
+    const lockoutForm = document.getElementById('lockoutForm');
+    if (lockoutForm) {
+        lockoutForm.addEventListener('submit', event => {
+            const turningOn = document.getElementById('lockoutEnabled').checked && lockoutForm.dataset.enabled !== 'true';
+            const count = parseInt(lockoutForm.dataset.lockable, 10);
+            if (turningOn && count > 0
+                && !confirm(`Turn on lockout? Linked Chromebooks that aren't checked out will be disabled (${count} right now).`)) {
+                event.preventDefault();
+                return;
+            }
+            const turningOnReset = document.getElementById('wipeEnabled').checked && lockoutForm.dataset.wipeEnabled !== 'true';
+            if (turningOnReset
+                && !confirm('Turn on reset after check-in? From now on, checking in a linked Chromebook permanently deletes the user data stored on it.')) {
+                event.preventDefault();
+            }
+        });
+    }
+
     // --- Overdue Email Preview ---
     const emailPreviewModal = document.getElementById('emailPreviewModal');
     if (emailPreviewModal) {

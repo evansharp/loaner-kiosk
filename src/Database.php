@@ -39,6 +39,34 @@ class Database
             active INTEGER NOT NULL DEFAULT 1
         )");
 
+        // Loaner devices by asset tag, optionally linked to a managed Chromebook
+        // (google_device_id is the Admin SDK's chromeosdevices.deviceId)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS devices (
+            asset_number TEXT PRIMARY KEY NOT NULL,
+            google_device_id TEXT DEFAULT NULL
+        )");
+
+        // A Chromebook can only be linked to one asset tag (any number can be unlinked)
+        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_google_device_id ON devices(google_device_id)");
+
+        // What the kiosk last did to each Chromebook in Google (see DeviceLockRepository)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS device_locks (
+            google_device_id TEXT PRIMARY KEY NOT NULL,
+            state TEXT NOT NULL,
+            error TEXT DEFAULT NULL
+        )");
+
+        // Resets scheduled for and sent to Chromebooks after check-in (see DeviceWipeRepository)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS device_wipes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            asset_number TEXT NOT NULL,
+            google_device_id TEXT NOT NULL,
+            due_at INTEGER NOT NULL,
+            state TEXT NOT NULL,
+            command_id TEXT DEFAULT NULL,
+            detail TEXT DEFAULT NULL
+        )");
+
         // Databases first created by older admin.php versions lack photo_uuid
         self::addColumnIfMissing($pdo, 'checkouts', 'photo_uuid', 'TEXT DEFAULT NULL');
 

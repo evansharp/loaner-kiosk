@@ -10,6 +10,7 @@ export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${1:-8080}"
 LOG_FILE="$HOME/Library/Logs/php_kiosk_server.log"
+LOCK_REQUEST="$PROJECT_DIR/private/device_lock_requested" # Written by src/DeviceLockSync.php
 
 # Safely build user log directory structures
 mkdir -p "$(dirname "$LOG_FILE")"
@@ -41,16 +42,28 @@ open -a "Google Chrome" --args \
 
 # -------------------------------------------------------------
 # 3. INFINITE WATCH & RECOVERY LOOP (Logs crash/uptime analytics)
-#    Also runs the background jobs every ~5 minutes (60 x 5s);
+#    Also runs the background jobs every ~5 minutes (300 x 1s);
 #    each decides for itself whether it's due:
 #    - overdue-device email (at most once per day)
 #    - Google directory sync (every 6 hours)
+#    - Chromebook locks (only if any need changing; also within
+#      a second or so of a check-in, check-out or admin change)
+#    - Chromebook resets (checked every minute; each is sent
+#      5 minutes after a check-in)
 # -------------------------------------------------------------
 TICKS=0
 while true; do
-    if [ $((TICKS % 60)) -eq 0 ]; then
+    if [ $((TICKS % 300)) -eq 0 ]; then
         php "$PROJECT_DIR/bin/notify_overdue.php" >> "$LOG_FILE" 2>&1 &
         php "$PROJECT_DIR/bin/sync_directory.php" >> "$LOG_FILE" 2>&1 &
+    fi
+    if [ -e "$LOCK_REQUEST" ] || [ $((TICKS % 300)) -eq 0 ]; then
+        # Removed first, so a request made while the job runs starts another one
+        rm -f "$LOCK_REQUEST"
+        php "$PROJECT_DIR/bin/sync_device_locks.php" >> "$LOG_FILE" 2>&1 &
+    fi
+    if [ $((TICKS % 60)) -eq 0 ]; then
+        php "$PROJECT_DIR/bin/wipe_devices.php" >> "$LOG_FILE" 2>&1 &
     fi
     TICKS=$((TICKS + 1))
 
@@ -62,5 +75,5 @@ while true; do
         lsof -ti :$PORT | xargs kill -9 2>/dev/null || true
         start_server
     fi
-    sleep 5
+    sleep 1
 done
